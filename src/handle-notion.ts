@@ -133,6 +133,7 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
   }
 
   consola.start(`Handling ${category} feeds...`);
+  consola.info(`Using Notion data source ID: ${dataSourceId}`);
 
   // after @notionhq sdk upgraded to v5.0.0, use dataSource instead of database
   const queryItems = await getNotionClient().dataSources.query({
@@ -156,6 +157,13 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
     }
     return;
   }).filter(v => v));
+
+  const existingPageUrls = queryItems.results.flatMap((item) => {
+    return 'url' in item && typeof item.url === 'string' ? [item.url] : [];
+  });
+  if (existingPageUrls.length) {
+    consola.info(`Matched existing Notion pages: ${existingPageUrls.join(', ')}`);
+  }
 
   const newFeeds = categorizedFeeds.filter((item) => {
     return !alreadyInsertedItems.has(item.link);
@@ -262,7 +270,7 @@ async function addItemToNotion(itemData: {
       consola.success(
         itemData[DB_PROPERTIES.NAME] +
           `[${itemData[DB_PROPERTIES.ITEM_LINK]}]` +
-          ' page inserted into Notion database.'
+          ` page inserted into Notion database: ${response.url || response.id}`
       );
     }
     return true;
