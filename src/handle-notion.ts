@@ -157,6 +157,8 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
   });
 
   const dataSource = await getNotionClient().dataSources.retrieve({ data_source_id: dataSourceId });
+  consola.info(`Notion data source parent: ${JSON.stringify(dataSource.parent)}`);
+  consola.info(`Notion columns: ${Object.keys(dataSource.properties).join(', ')}`);
   const titleColumn = Object.keys(dataSource.properties).find(
     (column) => dataSource.properties[column].type === NotionPropTypesEnum.TITLE
   );
