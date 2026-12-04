@@ -240,6 +240,16 @@ async function addItemToNotion(itemData: {
       }
     });
 
+    const titleColumn = Object.keys(columns).find(
+      (column) => columns[column].type === NotionPropTypesEnum.TITLE
+    );
+    if (titleColumn && !properties[titleColumn]) {
+      properties[titleColumn] = buildPropertyValue(
+        itemData[DB_PROPERTIES.NAME],
+        NotionPropTypesEnum.TITLE
+      );
+    }
+
     const postData: CreatePageParameters = {
       parent: {
         type: "data_source_id",
