@@ -5,10 +5,12 @@ import { Client, type DatabaseObjectResponse } from '@notionhq/client';
 import { type CreatePageParameters } from '@notionhq/client/build/src/api-endpoints';
 import scrapyDouban from './handle-douban';
 import { getDataSourceId, sleep, buildPropertyValue } from './utils';
-import { PropertyTypeMap, EMOJI } from './const';
+import { EMOJI } from './const';
 import DB_PROPERTIES from '../cols.json';
 import {
   ItemCategory,
+  NotionPropTypesEnum,
+  type NotionColPropTypes,
   type FeedItem,
   type NotionUrlPropType,
   type DB_PROPERTIES_KEYS,
@@ -54,6 +56,16 @@ function getNotionClient(): Client {
   }
   return notionClient!;
 }
+
+const notionPropertyTypes: Partial<Record<string, NotionPropTypesEnum>> = {
+  title: NotionPropTypesEnum.TITLE,
+  rich_text: NotionPropTypesEnum.RICH_TEXT,
+  files: NotionPropTypesEnum.FILES,
+  date: NotionPropTypesEnum.DATE,
+  multi_select: NotionPropTypesEnum.MULTI_SELECT,
+  number: NotionPropTypesEnum.NUMBER,
+  url: NotionPropTypesEnum.URL,
+};
 
 /**
  * Asynchronously handles the Notion feeds by grouping them by category and then
@@ -199,31 +211,24 @@ async function addItemToNotion(itemData: {
     itemData[DB_PROPERTIES.NAME]
   );
   try {
-    const properties: Record<string, any> = {};
-    const keys = Object.keys(DB_PROPERTIES) as DB_PROPERTIES_KEYS[];
-    keys.shift(); // remove fist one NAME
-    keys.forEach((key) => {
-      if (itemData[DB_PROPERTIES[key]]) {
-        properties[DB_PROPERTIES[key]] = buildPropertyValue(
-          itemData[DB_PROPERTIES[key]],
-          PropertyTypeMap[key],
-          DB_PROPERTIES[key]
-        );
-      }
-    });
-
     const dataSourceId = getDataSourceId(category);
     if (!dataSourceId) {
       throw new Error('No data source id found for category: ' + category);
     }
 
     const db = await getNotionClient().dataSources.retrieve({ data_source_id: dataSourceId });
-    const columns = Object.keys(db.properties);
-    // remove cols which are not in the current database
-    const propKeys = Object.keys(properties);
-    propKeys.map((prop) => {
-      if (columns.indexOf(prop) < 0) {
-        delete properties[prop];
+    const columns = db.properties as Record<string, { type: string }>;
+    const properties: Record<string, any> = {};
+    const keys = Object.keys(DB_PROPERTIES) as DB_PROPERTIES_KEYS[];
+    keys.shift(); // remove fist one NAME
+    keys.forEach((key) => {
+      const column = DB_PROPERTIES[key];
+      const type = notionPropertyTypes[columns[column]?.type];
+      if (itemData[column] && type) {
+        properties[DB_PROPERTIES[key]] = buildPropertyValue(
+          itemData[column],
+          type
+        );
       }
     });
 
@@ -240,12 +245,14 @@ async function addItemToNotion(itemData: {
       properties,
     };
 
-    if (properties[DB_PROPERTIES.POSTER] || properties[DB_PROPERTIES.COVER]) {
+    const cover = (properties[DB_PROPERTIES.POSTER] || properties[DB_PROPERTIES.COVER]) as
+      NotionColPropTypes | undefined;
+    if (cover?.type === NotionPropTypesEnum.FILES && cover.files.length) {
       // use poster for the page cover
       postData.cover = {
         type: 'external',
         external: {
-          url: (properties[DB_PROPERTIES.POSTER] || properties[DB_PROPERTIES.COVER])?.files[0]?.external?.url, // cannot be empty string or null
+          url: cover.files[0].external.url,
         },
       };
     }

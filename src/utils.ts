@@ -1,5 +1,4 @@
 import dotenv from 'dotenv';
-import DB_PROPERTIES from '../cols.json';
 import {
   ItemCategory,
   NotionPropTypesEnum,
@@ -48,10 +47,10 @@ export function sleep(ms: number): Promise<void> {
  *
  * @param {any} value - the value to be processed
  * @param {NotionPropTypesEnum} type - the type of the Notion database property
- * @param {string} key - the key associated with the property
  * @return {any} the generated value for the property later will be sent to notion to create an item
  */
-export function buildPropertyValue(value: any, type: NotionPropTypesEnum, key: string): NotionColPropTypes | undefined {
+export function buildPropertyValue(value: any, type: NotionPropTypesEnum): NotionColPropTypes | undefined {
+  const text = Array.isArray(value) ? value.join(', ') : String(value);
   switch (type) {
     case NotionPropTypesEnum.TITLE:
       return {
@@ -59,7 +58,7 @@ export function buildPropertyValue(value: any, type: NotionPropTypesEnum, key: s
         title: [
           {
             text: {
-              content: value,
+              content: text,
             },
           },
         ],
@@ -81,21 +80,17 @@ export function buildPropertyValue(value: any, type: NotionPropTypesEnum, key: s
       return {
         type: NotionPropTypesEnum.DATE,
         date: {
-          start: value,
+          start: text,
         },
       } as NotionDatePropType;
     case NotionPropTypesEnum.MULTI_SELECT:
-      return key === DB_PROPERTIES.RATING
-        ? {
-          type: NotionPropTypesEnum.MULTI_SELECT,
-          multi_select: value
-            ? [{ name: value.toString() }]
-            : [],
-        } as NotionMultiSelectPropType
-        : {
-          type: NotionPropTypesEnum.MULTI_SELECT,
-          multi_select: (value || []).map((g: string) => ({ name: g })),
-        } as NotionMultiSelectPropType;
+      return {
+        type: NotionPropTypesEnum.MULTI_SELECT,
+        multi_select: (Array.isArray(value) ? value : [value])
+          .map((option) => String(option))
+          .filter(Boolean)
+          .map((name) => ({ name })),
+      } as NotionMultiSelectPropType;
     case NotionPropTypesEnum.RICH_TEXT:
       return {
         type: NotionPropTypesEnum.RICH_TEXT,
@@ -103,7 +98,7 @@ export function buildPropertyValue(value: any, type: NotionPropTypesEnum, key: s
           {
             type: 'text',
             text: {
-              content: value || '',
+              content: text,
             },
           },
         ],
