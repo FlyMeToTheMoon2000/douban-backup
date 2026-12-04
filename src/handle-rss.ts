@@ -69,6 +69,7 @@ export function handleRSSFeeds(feeds: RSSFeedItem[]): FeedItem[] {
     }
     const result = {
       id,
+      title: item.title!.replace(ALL_STATUS, '').trim(),
       link: item.link,
       rating: ratingNumber || null,
       comment: typeof comment === 'string' ? comment : null, // 备注：XXX -> 短评

@@ -165,6 +165,35 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
     consola.info(`Matched existing Notion pages: ${existingPageUrls.join(', ')}`);
   }
 
+  const dataSource = await getNotionClient().dataSources.retrieve({ data_source_id: dataSourceId });
+  const titleColumn = Object.keys(dataSource.properties).find(
+    (column) => dataSource.properties[column].type === NotionPropTypesEnum.TITLE
+  );
+  if (titleColumn) {
+    for (const page of queryItems.results) {
+      if (!('properties' in page)) {
+        continue;
+      }
+      const itemLink = (page.properties[DB_PROPERTIES.ITEM_LINK] as NotionUrlPropType | undefined)?.url;
+      const feed = categorizedFeeds.find((item) => item.link === itemLink);
+      const titleProperty = page.properties[titleColumn] as {
+        title?: { plain_text?: string }[];
+      };
+      const existingTitle = titleProperty.title
+        ?.map((item) => item.plain_text || '')
+        .join('') || '';
+      if (feed && !existingTitle.trim()) {
+        await getNotionClient().pages.update({
+          page_id: page.id,
+          properties: {
+            [titleColumn]: buildPropertyValue(feed.title, NotionPropTypesEnum.TITLE),
+          },
+        });
+        consola.success(`Filled missing Notion title: ${feed.title}`);
+      }
+    }
+  }
+
   const newFeeds = categorizedFeeds.filter((item) => {
     return !alreadyInsertedItems.has(item.link);
   });

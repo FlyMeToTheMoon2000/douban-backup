@@ -24,6 +24,7 @@ export type RSSFeedItem = {
 
 export type FeedItem = {
   id: string;
+  title: string;
   link: string;
   rating: number | null;
   comment: string | null;
