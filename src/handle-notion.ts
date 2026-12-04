@@ -142,7 +142,7 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
       or: categorizedFeeds.map((item) => ({
         property: DB_PROPERTIES.ITEM_LINK,
         url: {
-          contains: item.id,
+          equals: item.link,
         },
       })),
     },
@@ -151,14 +151,19 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
     process.exit(1);
   });
 
-  const alreadyInsertedItems = new Set(queryItems.results.map((i) => {
+  const activePages = queryItems.results.filter((item) => {
+    return !('archived' in item && item.archived)
+      && !('in_trash' in item && item.in_trash);
+  });
+
+  const alreadyInsertedItems = new Set(activePages.map((i) => {
     if ('properties' in i) {
       return (i.properties[DB_PROPERTIES.ITEM_LINK] as NotionUrlPropType).url;
     }
     return;
   }).filter(v => v));
 
-  const existingPageUrls = queryItems.results.flatMap((item) => {
+  const existingPageUrls = activePages.flatMap((item) => {
     return 'url' in item && typeof item.url === 'string' ? [item.url] : [];
   });
   if (existingPageUrls.length) {
@@ -170,7 +175,7 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
     (column) => dataSource.properties[column].type === NotionPropTypesEnum.TITLE
   );
   if (titleColumn) {
-    for (const page of queryItems.results) {
+    for (const page of activePages) {
       if (!('properties' in page)) {
         continue;
       }
