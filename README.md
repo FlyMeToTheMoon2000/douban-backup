@@ -131,6 +131,13 @@ GitHub 免费用户的开源仓库，actions 暂时是完全免费，也不计�
 
 [查看 workflow 运行结果 ->](https://github.com/bambooom/douban-backup/actions/workflows/sync-rss.js.yml)
 
+如果运行时报 `Authorization header must use the format "Bearer <token>"`，通常是
+`NOTION_TOKEN` 配置错误。请填入 Integration Secret（通常以 `ntn_` 或 `secret_`
+开头），不要填入数据库 ID、data source ID、带引号的值，也不要手动添加
+`Bearer` 前缀。请把它放在仓库的 **Settings → Secrets and variables → Actions →
+Repository secrets** 中。脚本会移除常见的首尾空白、引号、`Bearer` 前缀和误粘贴的
+`NOTION_TOKEN=`。
+
 ## 同时同步标记到 NeoDB
 
 > [NeoDB 文档](https://neodb.social/developer/)

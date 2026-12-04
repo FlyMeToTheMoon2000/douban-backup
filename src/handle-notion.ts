@@ -20,10 +20,40 @@ type EmojiRequest = Extract<CreatePageParameters['icon'], { type?: 'emoji'; }>['
 
 dotenv.config();
 
-const notion = new Client({
-  auth: process.env.NOTION_TOKEN,
+function normalizeNotionToken(value: string | undefined): string | undefined {
+  let token = value?.trim();
+  for (let i = 0; i < 2 && token; i++) {
+    token = token
+      .replace(/^NOTION_TOKEN\s*=\s*/i, '')
+      .trim()
+      .replace(/^(['"])(.*)\1$/, '$2')
+      .trim()
+      .replace(/^Bearer\s+/i, '')
+      .trim();
+  }
+  return token || undefined;
+}
+
+const rawNotionToken = process.env.NOTION_TOKEN;
+const notionToken = normalizeNotionToken(rawNotionToken);
+const notionClient = notionToken ? new Client({
+  auth: notionToken,
   notionVersion: '2025-09-03',
-});
+}) : undefined;
+
+function getNotionClient(): Client {
+  if (!rawNotionToken?.trim()) {
+    throw new Error(
+      'NOTION_TOKEN is not configured. Add it as an Actions repository secret.'
+    );
+  }
+  if (!notionToken || !/^(ntn_|secret_)\S+$/.test(notionToken)) {
+    throw new Error(
+      'NOTION_TOKEN is invalid. Use the Notion Integration Secret, which usually starts with ntn_ or secret_.'
+    );
+  }
+  return notionClient!;
+}
 
 /**
  * Asynchronously handles the Notion feeds by grouping them by category and then
@@ -35,6 +65,7 @@ const notion = new Client({
  * the Notion database
  */
 export default async function handleNotion(feeds: FeedItem[]): Promise<void> {
+  getNotionClient();
   const groupByCategory: Partial<Record<ItemCategory, FeedItem[]>> = feeds.reduce(
     (acc, feed) => {
       if (!acc[feed.category]) {
@@ -92,7 +123,7 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
   consola.start(`Handling ${category} feeds...`);
 
   // after @notionhq sdk upgraded to v5.0.0, use dataSource instead of database
-  const queryItems = await notion.dataSources.query({
+  const queryItems = await getNotionClient().dataSources.query({
     data_source_id: dataSourceId,
     filter: {
       or: categorizedFeeds.map((item) => ({
@@ -186,7 +217,7 @@ async function addItemToNotion(itemData: {
       throw new Error('No data source id found for category: ' + category);
     }
 
-    const db = await notion.dataSources.retrieve({ data_source_id: dataSourceId });
+    const db = await getNotionClient().dataSources.retrieve({ data_source_id: dataSourceId });
     const columns = Object.keys(db.properties);
     // remove cols which are not in the current database
     const propKeys = Object.keys(properties);
@@ -219,7 +250,7 @@ async function addItemToNotion(itemData: {
       };
     }
 
-    const response = await notion.pages.create(postData);
+    const response = await getNotionClient().pages.create(postData);
     if (response && response.id) {
       consola.success(
         itemData[DB_PROPERTIES.NAME] +

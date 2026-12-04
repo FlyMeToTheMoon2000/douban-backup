@@ -38,4 +38,7 @@ jobs:
       with:
         node-version: ${{ matrix.node-version }}
     - run: npm ci
+    - name: Validate Notion token secret
+      run: |
+        node -e 'const token = (process.env.NOTION_TOKEN || "").trim(); if (!token) { console.error("NOTION_TOKEN is missing from the Actions environment."); process.exit(1); } console.log("NOTION_TOKEN is present in the Actions environment.");'
     - run: npm run sync || exit 1
