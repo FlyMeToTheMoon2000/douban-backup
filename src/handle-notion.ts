@@ -156,47 +156,50 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
       && !('in_trash' in item && item.in_trash);
   });
 
-  const alreadyInsertedItems = new Set(activePages.map((i) => {
-    if ('properties' in i) {
-      return (i.properties[DB_PROPERTIES.ITEM_LINK] as NotionUrlPropType).url;
-    }
-    return;
-  }).filter(v => v));
-
-  const existingPageUrls = activePages.flatMap((item) => {
-    return 'url' in item && typeof item.url === 'string' ? [item.url] : [];
-  });
-  if (existingPageUrls.length) {
-    consola.info(`Matched existing Notion pages: ${existingPageUrls.join(', ')}`);
-  }
-
   const dataSource = await getNotionClient().dataSources.retrieve({ data_source_id: dataSourceId });
   const titleColumn = Object.keys(dataSource.properties).find(
     (column) => dataSource.properties[column].type === NotionPropTypesEnum.TITLE
   );
-  if (titleColumn) {
-    for (const page of activePages) {
-      if (!('properties' in page)) {
-        continue;
-      }
-      const itemLink = (page.properties[DB_PROPERTIES.ITEM_LINK] as NotionUrlPropType | undefined)?.url;
-      const feed = categorizedFeeds.find((item) => item.link === itemLink);
-      const titleProperty = page.properties[titleColumn] as {
-        title?: { plain_text?: string }[];
-      };
-      const existingTitle = titleProperty.title
-        ?.map((item) => item.plain_text || '')
-        .join('') || '';
-      if (feed && !existingTitle.trim()) {
-        await getNotionClient().pages.update({
-          page_id: page.id,
-          properties: {
-            [titleColumn]: buildPropertyValue(feed.title, NotionPropTypesEnum.TITLE),
-          },
-        });
-        consola.success(`Filled missing Notion title: ${feed.title}`);
-      }
+  const feedLinks = new Set(categorizedFeeds.map((item) => item.link));
+  const alreadyInsertedItems = new Set<string>();
+  const existingPageUrls: string[] = [];
+
+  for (const page of activePages) {
+    if (!('properties' in page)) {
+      continue;
     }
+    const itemLink = (page.properties[DB_PROPERTIES.ITEM_LINK] as NotionUrlPropType | undefined)?.url;
+    if (!itemLink || !feedLinks.has(itemLink)) {
+      continue;
+    }
+
+    const feed = categorizedFeeds.find((item) => item.link === itemLink);
+    const titleProperty = titleColumn
+      ? page.properties[titleColumn] as { title?: { plain_text?: string }[] }
+      : undefined;
+    const existingTitle = titleProperty?.title
+      ?.map((item) => item.plain_text || '')
+      .join('') || '';
+    const titleIsMissing = !existingTitle.trim()
+      || /^(新页面|无标题|untitled|new page)$/i.test(existingTitle.trim());
+
+    if (feed && titleIsMissing) {
+      await getNotionClient().pages.update({
+        page_id: page.id,
+        in_trash: true,
+      });
+      consola.warn(`Removed invalid Notion page without a valid title: ${page.id}`);
+      continue;
+    }
+
+    alreadyInsertedItems.add(itemLink);
+    if ('url' in page && typeof page.url === 'string') {
+      existingPageUrls.push(page.url);
+    }
+  }
+
+  if (existingPageUrls.length) {
+    consola.info(`Matched existing Notion pages: ${existingPageUrls.join(', ')}`);
   }
 
   const newFeeds = categorizedFeeds.filter((item) => {
