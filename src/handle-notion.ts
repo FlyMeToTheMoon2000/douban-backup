@@ -180,6 +180,7 @@ async function syncNotionDB(categorizedFeeds: FeedItem[], category: ItemCategory
     const existingTitle = titleProperty?.title
       ?.map((item) => item.plain_text || '')
       .join('') || '';
+    consola.info(`Matched page ${page.id}: title="${existingTitle}", item="${itemLink}"`);
     const titleIsMissing = !existingTitle.trim()
       || /^(新页面|无标题|untitled|new page)$/i.test(existingTitle.trim());
 
